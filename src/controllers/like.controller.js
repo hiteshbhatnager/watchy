@@ -1,9 +1,8 @@
-import mongoose, { isValidObjectId } from "mongoose"
+import mongoose from "mongoose"
 import { Like } from "../models/like.model.js"
 import { ApiError } from "../utils/apiError.js"
-import { apiResponse, ApiResponse } from "../utils/apiResponse.js"
+import { apiResponse } from "../utils/apiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
-import { request } from "express"
 
 const liketoggle = async (contentId, userId) => {
 
