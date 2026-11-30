@@ -17,12 +17,15 @@ app.use(cookieParser());
 import userRouter from "./routes/user.route.js"
 import videoRouter from "./routes/video.route.js"
 import commentRouter from "./routes/comments.route.js"
+import likeRouter from "./routes/like.route.js"
 
 //router declaration
 
 app.use("/api/v1/comments", commentRouter)
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/video", videoRouter)
+app.use("/api/v1/like", likeRouter)
+
 
 //https://localhost:8000/api/v1/route/
 
