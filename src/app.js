@@ -23,8 +23,8 @@ import likeRouter from "./routes/like.route.js"
 
 app.use("/api/v1/comments", commentRouter)
 app.use("/api/v1/user", userRouter);
-app.use("/api/v1/video", videoRouter)
-app.use("/api/v1/like", likeRouter)
+app.use("/api/v1/video", videoRouter);
+app.use("/api/v1/like", likeRouter);
 
 
 //https://localhost:8000/api/v1/route/
