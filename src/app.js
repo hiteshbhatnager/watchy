@@ -21,7 +21,7 @@ import likeRouter from "./routes/like.route.js"
 
 //router declaration
 
-app.use("/api/v1/comments", commentRouter)
+app.use("/api/v1/comments", commentRouter);
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/video", videoRouter);
 app.use("/api/v1/like", likeRouter);
