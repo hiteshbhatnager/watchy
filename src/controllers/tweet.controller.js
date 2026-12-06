@@ -12,4 +12,6 @@ const uploadTweet = asyncHandler(async (req, res) => {
     })
 })
 
+const deleteTweet = asyncHandler()
+
 export { uploadTweet }
