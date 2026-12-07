@@ -12,6 +12,10 @@ const uploadTweet = asyncHandler(async (req, res) => {
     })
 })
 
-const deleteTweet = asyncHandler()
+const deleteTweet = asyncHandler(async (req, res) => {
+    const {tweetId} = req.params
+
+    const tweet = await Tweet.findbyidanddelete({tweetId})
+})
 
 export { uploadTweet }
