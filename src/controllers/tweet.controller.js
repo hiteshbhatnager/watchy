@@ -10,12 +10,34 @@ const uploadTweet = asyncHandler(async (req, res) => {
         owner: userId,
         content: content,
     })
+
+    if (!tweet) {
+        throw new ApiError(400, "Failed to upload tweet")
+    }
+
+    res.status(201).json({
+        success: true,
+        message: "Tweet uploaded successfully",
+        data: tweet
+    })
 })
 
 const deleteTweet = asyncHandler(async (req, res) => {
-    const {tweetId} = req.params
+    const { tweetId } = req.params
 
-    const tweet = await Tweet.findbyidanddelete({tweetId})
+    const tweet = await Tweet.findByIdAndDelete(tweetId)
+
+    if (!tweet) {
+        throw new ApiError(404, "Tweet not found")
+    }
+
+    res.status(200).json({
+        success: true,
+        message: "Tweet deleted successfully"
+    })
 })
 
-export { uploadTweet }
+export {
+    uploadTweet,
+    deleteTweet
+}
