@@ -22,6 +22,27 @@ const uploadTweet = asyncHandler(async (req, res) => {
     })
 })
 
+const updateTweet = asyncHandler(async (req, res) => {
+    const { tweetId } = req.params
+    const { content } = req.body
+
+    const tweet = await Tweet.findByIdAndUpdate(
+        tweetId,
+        { content },
+        { new: true }
+    )
+
+    if (!tweet) {
+        throw new ApiError(404, "Tweet not found")
+    }
+
+    res.status(200).json({
+        success: true,
+        message: "Tweet updated successfully",
+        data: tweet
+    })
+})
+
 const deleteTweet = asyncHandler(async (req, res) => {
     const { tweetId } = req.params
 
@@ -39,5 +60,6 @@ const deleteTweet = asyncHandler(async (req, res) => {
 
 export {
     uploadTweet,
+    updateTweet,
     deleteTweet
 }
