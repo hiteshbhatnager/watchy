@@ -5,19 +5,24 @@ const likesSchema = new Schema(
         likedBy: {
             type: Schema.Types.ObjectId,
             ref: "User",
+            required: true,
         },
         video: {
             type: Schema.Types.ObjectId,
-            ref: "Video"
+            ref: "Video",
         },
-        comments: {
+        comment: {
             type: Schema.Types.ObjectId,
-            ref: "comment"
-        }
+            ref: "Comments",
+        },
+        tweet: {
+            type: Schema.Types.ObjectId,
+            ref: "Tweets",
+        },
     },
     {
         timestamps: true,
     }
-)
+);
 
-export const Likes = mongoose.model("Likes", likesSchema)
+export const Likes = mongoose.model("Likes", likesSchema);

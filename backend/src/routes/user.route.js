@@ -10,50 +10,33 @@ import {
     updateAvatar,
     updateCover,
     getUserChanelProfile,
-    getWatchHistory
+    getWatchHistory,
 } from "../controllers/user.controller.js";
 
-import verifyJwt from "../middleware/auth.middleware.js"
-import { upload } from "../middleware/multer.middleware.js"
+import verifyJwt from "../middleware/auth.middleware.js";
+import { upload } from "../middleware/multer.middleware.js";
 
-const router = express.Router()
+const router = express.Router();
 
 router.route("/register").post(
     upload.fields([
-        {
-            name: "avatar",
-            maxCount: 1,
-        },
-        {
-            name: "coverImage",
-            maxCount: 1
-        }
+        { name: "avatar", maxCount: 1 },
+        { name: "coverImage", maxCount: 1 },
     ]),
     registerUser
-)
+);
 
-router.route("/login").post(loginUser)
+router.route("/login").post(loginUser);
+router.route("/refresh-token").post(refreshAccessToken);
 
+// Secured routes
+router.route("/logout").post(verifyJwt, logoutUser);
+router.route("/change-password").post(verifyJwt, changeCurrentUserPass);
+router.route("/get-current-user").get(verifyJwt, getCurrentUser);
+router.route("/update-profile").patch(verifyJwt, updateUserDetail);
+router.route("/update-avatar").patch(verifyJwt, upload.single("avatar"), updateAvatar);
+router.route("/update-cover").patch(verifyJwt, upload.single("coverImage"), updateCover);
+router.route("/c/:userName").get(verifyJwt, getUserChanelProfile);
+router.route("/watch-history").get(verifyJwt, getWatchHistory);
 
-//secured route
-
-router.route("/logout").post(verifyJwt, logoutUser)
-
-router.route("/refresh-token").post(refreshAccessToken)
-
-router.route("/change-password").post(verifyJwt, changeCurrentUserPass)
-
-router.route("/get-current-user").post(verifyJwt, getCurrentUser)
-
-router.route("/update-profile").patch(verifyJwt, updateUserDetail)
-
-router.route("/update-avatar").post(verifyJwt, upload.single("avatar"), updateAvatar)
-
-router.route("/update-cover").post(verifyJwt, upload.single("cover"), updateCover)
-
-router.route("/c/:userName").get(verifyJwt, getUserChanelProfile)
-
-router.route("/watch-History").get(verifyJwt, getWatchHistory)
-
-
-export default router
+export default router;

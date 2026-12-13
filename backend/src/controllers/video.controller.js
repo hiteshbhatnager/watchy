@@ -1,193 +1,310 @@
 import asyncHandler from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/apiError.js";
 import { Video } from "../models/video.model.js";
-import { uploadOnCloudinary, deleteFileFromCloudinary, deleteLocalFile } from "../utils/cloudinary.js";
+import { User } from "../models/user.model.js";
+import { Likes } from "../models/likes.model.js";
+import { Comments } from "../models/comments.model.js";
+import {
+    uploadOnCloudinary,
+    deleteFileFromCloudinary,
+    deleteLocalFile,
+} from "../utils/cloudinary.js";
 import { apiResponse } from "../utils/apiResponse.js";
 import mongoose from "mongoose";
 
 const getAllVideos = asyncHandler(async (req, res) => {
+    const {
+        page = 1,
+        limit = 10,
+        query,
+        sortBy = "createdAt",
+        sortType = "desc",
+        userId,
+    } = req.query;
 
-    const limit = req.query.limit
-    const pages = req.query.pages
+    const matchStage = {};
 
-    const skip = (pages - 1) * limit
-
-    const videos = await Video.find()
-        .populate("owner", "avatar userName fullname")
-        .sort({ createdAt: -1 })
-        .limit(limit)
-        .skip(skip)
-
-    if (!videos) {
-        throw new ApiError(400, "not able to fetch videos")
+    if (query?.trim()) {
+        matchStage.$or = [
+            { title: { $regex: query.trim(), $options: "i" } },
+            { description: { $regex: query.trim(), $options: "i" } },
+        ];
     }
+
+    if (userId) {
+        if (!mongoose.isValidObjectId(userId)) {
+            throw new ApiError(400, "Invalid user ID");
+        }
+        matchStage.owner = new mongoose.Types.ObjectId(userId);
+        if (!req.user || userId !== req.user._id.toString()) {
+            matchStage.isPublish = true;
+        }
+    } else {
+        matchStage.isPublish = true;
+    }
+
+    const allowedSortFields = ["createdAt", "views", "duration", "title"];
+    const sortField = allowedSortFields.includes(sortBy) ? sortBy : "createdAt";
+    const sortDirection = sortType === "asc" ? 1 : -1;
+
+    const aggregate = Video.aggregate([
+        { $match: matchStage },
+        {
+            $lookup: {
+                from: "users",
+                localField: "owner",
+                foreignField: "_id",
+                as: "owner",
+                pipeline: [
+                    {
+                        $project: {
+                            avatar: 1,
+                            userName: 1,
+                            fullname: 1,
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            $addFields: {
+                owner: { $first: "$owner" },
+            },
+        },
+        { $sort: { [sortField]: sortDirection } },
+    ]);
+
+    const options = {
+        page: Math.max(1, parseInt(page, 10) || 1),
+        limit: Math.min(50, Math.max(1, parseInt(limit, 10) || 10)),
+    };
+
+    const result = await Video.aggregatePaginate(aggregate, options);
 
     return res
         .status(200)
-        .json(new apiResponse(
-            200,
-            videos,
-            "successfully fetched videos "
-        ))
-})
+        .json(new apiResponse(200, result, "Successfully fetched videos"));
+});
 
 const uploadVideo = asyncHandler(async (req, res) => {
-    const { title, discription, isPublish } = req.body
+    const title = req.body.title;
+    const description = req.body.description ?? req.body.discription;
+    const isPublish = req.body.isPublish;
 
-    if (
-        [
-            title,
-            discription,
-            isPublish
-        ].some(feild => feild?.trim()) == ""
-    ) {
-        throw new ApiError(400, "title and discription needed to upload video")
+    const localVideoPath = req.files?.video?.[0]?.path || req.files?.Video?.[0]?.path;
+    const localThumbnailPath =
+        req.files?.thumbnail?.[0]?.path || req.files?.Thumbnail?.[0]?.path;
+
+    if (!title?.trim() || !description?.trim()) {
+        deleteLocalFile(localVideoPath);
+        deleteLocalFile(localThumbnailPath);
+        throw new ApiError(400, "Title and description are required to upload a video");
     }
-
-    const localVideoPath = req?.files?.Video[0]?.path
 
     if (!localVideoPath) {
-        throw new ApiError(400, "video path not found")
+        deleteLocalFile(localThumbnailPath);
+        throw new ApiError(400, "Video file is required");
     }
 
-    const localThumbnailPath = req?.files?.Thumbnail[0]?.path
-
-
     if (!localThumbnailPath) {
-        throw new ApiError(400, "thumbnail path not found")
+        deleteLocalFile(localVideoPath);
+        throw new ApiError(400, "Thumbnail file is required");
     }
 
     const video = await uploadOnCloudinary(localVideoPath);
     const thumbnail = await uploadOnCloudinary(localThumbnailPath);
 
-    if (!(video || thumbnail)) {
-        throw new ApiError(400, "error while uploding video and thumnail in cloudinary")
+    if (!video?.url || !thumbnail?.url) {
+        if (video?.public_id) await deleteFileFromCloudinary(video.public_id, "video");
+        if (thumbnail?.public_id) await deleteFileFromCloudinary(thumbnail.public_id, "image");
+        throw new ApiError(500, "Error uploading video or thumbnail to Cloudinary");
     }
 
-    deleteLocalFile(localVideoPath);
-    deleteLocalFile(localThumbnailPath);
+    const publishFlag =
+        isPublish === undefined
+            ? true
+            : isPublish === "false"
+              ? false
+              : Boolean(isPublish);
 
-    const videoModule = await Video.create({
-        title,
-        discription,
-        isPublish,
+    const createdVideo = await Video.create({
+        title: title.trim(),
+        description: description.trim(),
+        isPublish: publishFlag,
         videoFile: video.url,
+        videoPublicId: video.public_id,
         thumbnail: thumbnail.url,
-        duration: video.duration,
-    })
-
-    const createdVideo = await Video.findById(videoModule._id)
-
-    if (!videoModule) {
-        throw new ApiError(400, "video is not created error while creating")
-    }
+        thumbnailPublicId: thumbnail.public_id,
+        duration: video.duration || 0,
+        owner: req.user._id,
+    });
 
     return res
-        .status(200)
-        .json(
-            new apiResponse(200, createdVideo, "video is uploaded succefully")
-        )
-})
+        .status(201)
+        .json(new apiResponse(201, createdVideo, "Video uploaded successfully"));
+});
 
 const getVideoById = asyncHandler(async (req, res) => {
+    const { videoId } = req.params;
 
-    const { videoId } = req.params
-
-    const video = await Video.findById(videoId)
-
-    if (!video) {
-        throw new ApiError(400, "video does not exist")
-    }
-
-    return res
-        .status(200)
-        .json(
-            new apiResponse(
-                200,
-                video,
-                "video fetched successfully"
-            )
-        )
-})
-
-const updateVideo = asyncHandler(async (req, res) => {
-
-    const { videoId } = req.params
-    const { title, discription } = req.body
-
-    if (
-        [
-            title,
-            discription
-        ].some(feild => feild?.trim() === "")) {
-        throw new ApiError(400, "title and description fields are required")
+    if (!mongoose.isValidObjectId(videoId)) {
+        throw new ApiError(400, "Invalid video ID");
     }
 
     const video = await Video.findByIdAndUpdate(
         videoId,
-        {
-            $set: {
-                title,
-                discription
-            }
-        },
+        { $inc: { views: 1 } },
         { new: true }
-    )
+    ).populate("owner", "userName fullname avatar");
 
     if (!video) {
-        throw new ApiError(400, "error while updating video")
+        throw new ApiError(404, "Video does not exist");
     }
 
-    return res
-        .status(200)
-        .json(
-            new apiResponse(
-                200,
-                video,
-                "video update successfully"
-            )
+    if (
+        !video.isPublish &&
+        video.owner?._id?.toString() !== req.user?._id?.toString()
+    ) {
+        throw new ApiError(403, "This video is private");
+    }
+
+    if (req.user?._id) {
+        await User.findByIdAndUpdate(req.user._id, {
+            $pull: { watchHistory: video._id },
+        });
+        await User.findByIdAndUpdate(req.user._id, {
+            $push: { watchHistory: { $each: [video._id], $position: 0 } },
+        });
+    }
+
+    const [likesCount, isLikedDoc] = await Promise.all([
+        Likes.countDocuments({ video: video._id }),
+        req.user?._id
+            ? Likes.exists({ video: video._id, likedBy: req.user._id })
+            : null,
+    ]);
+
+    return res.status(200).json(
+        new apiResponse(
+            200,
+            {
+                ...video.toObject(),
+                likesCount,
+                isLiked: Boolean(isLikedDoc),
+            },
+            "Video fetched successfully"
         )
-})
+    );
+});
 
-const deleteVideo = asyncHandler(async (req, res) => {
-    const { videoId } = req.params
-
-    if (!videoId) {
-        throw new ApiError(400, "video not exist")
-    }
-
-    const videoDelete = await Video.findByIdAndDelete(videoId)
-
-    if (!videoDelete) {
-        throw new ApiError(400, "get error during deleting video")
-    }
-
-    return res
-        .status(200)
-        .json(
-            new apiResponse(200, videoDelete, "video delete successfully")
-        )
-})
-
-const togglePublishStatus = asyncHandler(async (req, res) => {
-    const { videoId } = req.params
+const updateVideo = asyncHandler(async (req, res) => {
+    const { videoId } = req.params;
+    const title = req.body.title;
+    const description = req.body.description ?? req.body.discription;
+    const thumbnailLocalPath = req.file?.path;
 
     if (!mongoose.isValidObjectId(videoId)) {
-        throw new ApiError(400, "video not found")
+        deleteLocalFile(thumbnailLocalPath);
+        throw new ApiError(400, "Invalid video ID");
     }
 
-    const video = await Video.findById(videoId)
+    const video = await Video.findById(videoId);
 
-    video.isPublish = !video.isPublish;
+    if (!video) {
+        deleteLocalFile(thumbnailLocalPath);
+        throw new ApiError(404, "Video not found");
+    }
 
-    await video.save()
+    if (video.owner.toString() !== req.user._id.toString()) {
+        deleteLocalFile(thumbnailLocalPath);
+        throw new ApiError(403, "You are not authorized to update this video");
+    }
+
+    if (!title?.trim() && !description?.trim() && !thumbnailLocalPath) {
+        throw new ApiError(400, "At least one field (title, description, thumbnail) is required");
+    }
+
+    if (title?.trim()) video.title = title.trim();
+    if (description?.trim()) video.description = description.trim();
+
+    if (thumbnailLocalPath) {
+        const uploadedThumb = await uploadOnCloudinary(thumbnailLocalPath);
+        if (!uploadedThumb?.url) {
+            throw new ApiError(500, "Error uploading thumbnail");
+        }
+        const oldThumbPublicId = video.thumbnailPublicId;
+        video.thumbnail = uploadedThumb.url;
+        video.thumbnailPublicId = uploadedThumb.public_id;
+        if (oldThumbPublicId) {
+            await deleteFileFromCloudinary(oldThumbPublicId, "image");
+        }
+    }
+
+    await video.save();
 
     return res
         .status(200)
-        .json(
-            new apiResponse(200, video, "video publish status update")
-        )
-})
+        .json(new apiResponse(200, video, "Video updated successfully"));
+});
+
+const deleteVideo = asyncHandler(async (req, res) => {
+    const { videoId } = req.params;
+
+    if (!mongoose.isValidObjectId(videoId)) {
+        throw new ApiError(400, "Invalid video ID");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if (!video) {
+        throw new ApiError(404, "Video not found");
+    }
+
+    if (video.owner.toString() !== req.user._id.toString()) {
+        throw new ApiError(403, "You are not authorized to delete this video");
+    }
+
+    await Promise.all([
+        video.videoPublicId
+            ? deleteFileFromCloudinary(video.videoPublicId, "video")
+            : Promise.resolve(),
+        video.thumbnailPublicId
+            ? deleteFileFromCloudinary(video.thumbnailPublicId, "image")
+            : Promise.resolve(),
+        Likes.deleteMany({ video: video._id }),
+        Comments.deleteMany({ video: video._id }),
+        Video.findByIdAndDelete(videoId),
+    ]);
+
+    return res
+        .status(200)
+        .json(new apiResponse(200, {}, "Video deleted successfully"));
+});
+
+const togglePublishStatus = asyncHandler(async (req, res) => {
+    const { videoId } = req.params;
+
+    if (!mongoose.isValidObjectId(videoId)) {
+        throw new ApiError(400, "Invalid video ID");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if (!video) {
+        throw new ApiError(404, "Video not found");
+    }
+
+    if (video.owner.toString() !== req.user._id.toString()) {
+        throw new ApiError(403, "You are not authorized to modify this video");
+    }
+
+    video.isPublish = !video.isPublish;
+    await video.save();
+
+    return res
+        .status(200)
+        .json(new apiResponse(200, video, "Video publish status updated"));
+});
 
 export {
     getAllVideos,
@@ -196,4 +313,4 @@ export {
     updateVideo,
     deleteVideo,
     togglePublishStatus,
-}
+};

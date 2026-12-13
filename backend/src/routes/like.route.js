@@ -10,9 +10,11 @@ import verifyJwt from "../middleware/auth.middleware.js";
 const router = express.Router();
 router.use(verifyJwt)
 
-router.route("/toggle-comment-like").get(toggleCommentLike);
-router.route("/toggle-tweet like").get(toggleTweetLike);
-router.route("/toggle-video-like").get(toggleVideoLike);
-router.route("/get-video-like").get(getLikedVideos);
+router.use(verifyJwt);
 
-export default router
+router.route("/toggle/v/:videoId").post(toggleVideoLike);
+router.route("/toggle/c/:commentId").post(toggleCommentLike);
+router.route("/toggle/t/:tweetId").post(toggleTweetLike);
+router.route("/videos").get(getLikedVideos);
+
+export default router;

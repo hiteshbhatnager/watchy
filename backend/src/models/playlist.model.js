@@ -4,23 +4,29 @@ const playlistSchema = new Schema(
     {
         name: {
             type: String,
-            require: true,
+            required: true,
+            trim: true,
         },
-        discription: {
+        description: {
             type: String,
+            trim: true,
+            default: "",
         },
         owner: {
             type: Schema.Types.ObjectId,
-            ref: "User"
+            ref: "User",
+            required: true,
         },
-        videos: [{
-            type: Schema.Types.ObjectId,
-            ref: "Video"
-        }]
+        videos: [
+            {
+                type: Schema.Types.ObjectId,
+                ref: "Video",
+            },
+        ],
     },
     {
         timestamps: true,
     }
-)
+);
 
-export const Playlist = mongoose.model("Playlist", playlistSchema)
+export const Playlist = mongoose.model("Playlist", playlistSchema);

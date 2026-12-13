@@ -2,117 +2,175 @@ import asyncHandler from "../utils/asyncHandler.js";
 import { apiResponse } from "../utils/apiResponse.js";
 import { ApiError } from "../utils/apiError.js";
 import { Comments } from "../models/comments.model.js";
-import mongoose from "mongoose";;
+import { Video } from "../models/video.model.js";
+import { Likes } from "../models/likes.model.js";
+import mongoose from "mongoose";
 
 const getAllComment = asyncHandler(async (req, res) => {
     const { videoId } = req.params;
-    const limit = Number(req.query.limit)
-    const pages = Number(req.query.pages)
+    const page = Math.max(1, parseInt(req.query.page ?? req.query.pages, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
 
     if (!mongoose.isValidObjectId(videoId)) {
-        throw new ApiError(400, "video is not existed")
+        throw new ApiError(400, "Invalid video ID");
     }
 
-    const skip = (pages - 1) * limit
-
-    const comments = await Comments.findOne({ video: videoId })
-        .populate("owner", "userName fullname avatar")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-
-    if (!comments) {
-        throw new ApiError(400, "erroe while searching comment in database")
-    }
-
-    return res
-        .status(200)
-        .json(
-            new apiResponse(200, comments, "comments successfully fetched")
-        )
-})
-
-const addComment = asyncHandler(async (req, res) => {
-    const { content } = req.body
-    const { videoId } = req.params
-
-    const comment = await Comments.create({
-        content,
-        video: videoId,
-    })
-
-    const createdComment = await Comments.findById(comment._id)
-
-    if (!createdComment) {
-        ApiError(400, "error while adding content of comment")
-    }
-
-    return res
-        .status(200)
-        .json(
-            new apiResponse(200, createdComment, "comment successfully added")
-        )
-})
-
-const editComment = asyncHandler(async (req, res) => {
-    const { commentId } = req.params
-    const { content } = req.body;
-
-    if (!content) {
-        throw new ApiError(400, "comment is required");
-    }
-
-    if (!mongoose.isValidObjectId(commentId)) {
-        throw new ApiError(400, "comment not exist");
-    }
-
-    const comments = await Comments.findByIdAndUpdate(
-        commentId,
+    const aggregate = Comments.aggregate([
         {
-            $set: {
-                content
-            }
+            $match: {
+                video: new mongoose.Types.ObjectId(videoId),
+            },
         },
         {
-            new: true
-        }
-    )
+            $lookup: {
+                from: "users",
+                localField: "owner",
+                foreignField: "_id",
+                as: "owner",
+                pipeline: [
+                    {
+                        $project: {
+                            userName: 1,
+                            fullname: 1,
+                            avatar: 1,
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            $lookup: {
+                from: "likes",
+                localField: "_id",
+                foreignField: "comment",
+                as: "likes",
+            },
+        },
+        {
+            $addFields: {
+                owner: { $first: "$owner" },
+                likesCount: { $size: "$likes" },
+                isLiked: {
+                    $cond: {
+                        if: {
+                            $in: [
+                                new mongoose.Types.ObjectId(req.user?._id),
+                                "$likes.likedBy",
+                            ],
+                        },
+                        then: true,
+                        else: false,
+                    },
+                },
+            },
+        },
+        {
+            $project: {
+                likes: 0,
+            },
+        },
+        { $sort: { createdAt: -1 } },
+    ]);
 
-    if (!comments) {
-        throw new ApiError(400, "comment not found")
-    }
+    const comments = await Comments.aggregatePaginate(aggregate, { page, limit });
 
     return res
         .status(200)
-        .json(
-            new apiResponse(200, comments, "comment edited succesfully")
-        )
-})
+        .json(new apiResponse(200, comments, "Comments fetched successfully"));
+});
 
-const deleteComment = asyncHandler(async (req, res) => {
-    const { commentId } = req.params
+const addComment = asyncHandler(async (req, res) => {
+    const { content } = req.body;
+    const { videoId } = req.params;
+
+    if (!mongoose.isValidObjectId(videoId)) {
+        throw new ApiError(400, "Invalid video ID");
+    }
+
+    if (!content?.trim()) {
+        throw new ApiError(400, "Comment content is required");
+    }
+
+    const videoExists = await Video.exists({ _id: videoId });
+    if (!videoExists) {
+        throw new ApiError(404, "Video not found");
+    }
+
+    const comment = await Comments.create({
+        content: content.trim(),
+        video: videoId,
+        owner: req.user._id,
+    });
+
+    const createdComment = await Comments.findById(comment._id).populate(
+        "owner",
+        "userName fullname avatar"
+    );
+
+    if (!createdComment) {
+        throw new ApiError(500, "Error while adding comment");
+    }
+
+    return res
+        .status(201)
+        .json(new apiResponse(201, createdComment, "Comment added successfully"));
+});
+
+const editComment = asyncHandler(async (req, res) => {
+    const { commentId } = req.params;
+    const { content } = req.body;
 
     if (!mongoose.isValidObjectId(commentId)) {
-        throw new ApiError(400, "coment on exist")
+        throw new ApiError(400, "Invalid comment ID");
     }
 
-    const comment = await Comments.findByIdAndDelete(commentId);
+    if (!content?.trim()) {
+        throw new ApiError(400, "Comment content is required");
+    }
+
+    const comment = await Comments.findById(commentId);
 
     if (!comment) {
-        throw new ApiError(400, "error while deleting comment")
+        throw new ApiError(404, "Comment not found");
     }
 
-    return res.status(200)
-        .json(
-            new apiResponse(200,
-                "comment is deleted succesfully"
-            )
-        )
-})
+    if (comment.owner.toString() !== req.user._id.toString()) {
+        throw new ApiError(403, "You are not authorized to edit this comment");
+    }
 
-export {
-    getAllComment,
-    addComment,
-    deleteComment,
-    editComment,
-}
+    comment.content = content.trim();
+    await comment.save();
+
+    return res
+        .status(200)
+        .json(new apiResponse(200, comment, "Comment edited successfully"));
+});
+
+const deleteComment = asyncHandler(async (req, res) => {
+    const { commentId } = req.params;
+
+    if (!mongoose.isValidObjectId(commentId)) {
+        throw new ApiError(400, "Invalid comment ID");
+    }
+
+    const comment = await Comments.findById(commentId);
+
+    if (!comment) {
+        throw new ApiError(404, "Comment not found");
+    }
+
+    if (comment.owner.toString() !== req.user._id.toString()) {
+        throw new ApiError(403, "You are not authorized to delete this comment");
+    }
+
+    await Promise.all([
+        Likes.deleteMany({ comment: comment._id }),
+        Comments.findByIdAndDelete(commentId),
+    ]);
+
+    return res
+        .status(200)
+        .json(new apiResponse(200, {}, "Comment deleted successfully"));
+});
+
+export { getAllComment, addComment, deleteComment, editComment };

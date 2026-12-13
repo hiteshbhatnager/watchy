@@ -1,50 +1,55 @@
-import mongoose, { Schema } from "mongoose"
-import mongooseAggregatePaginate from "mongoose-aggregate-paginate-v2"
+import mongoose, { Schema } from "mongoose";
+import mongooseAggregatePaginate from "mongoose-aggregate-paginate-v2";
 
 const videoSchema = new Schema(
     {
         videoFile: {
-            type: String, //cloudinary url
+            type: String,
             required: true,
         },
+        videoPublicId: {
+            type: String,
+        },
         thumbnail: {
-            type: String, //cloudinary url
+            type: String,
             required: true,
+        },
+        thumbnailPublicId: {
+            type: String,
         },
         title: {
             type: String,
             required: true,
+            trim: true,
         },
-        discription: {
+        description: {
             type: String,
             required: true,
+            trim: true,
         },
         duration: {
-            type: String, //cloudinary url
+            type: Number,
             required: true,
         },
         views: {
             type: Number,
             default: 0,
         },
-        updatedAt: {
-            type: Date,
-            default: Date.now,
-        },
         owner: {
             type: Schema.Types.ObjectId,
             ref: "User",
+            required: true,
         },
         isPublish: {
             type: Boolean,
-            required: true
-        }
+            default: true,
+        },
     },
     {
         timestamps: true,
     }
-)
+);
 
 videoSchema.plugin(mongooseAggregatePaginate);
 
-export const Video = mongoose.model("Video", videoSchema)
+export const Video = mongoose.model("Video", videoSchema);

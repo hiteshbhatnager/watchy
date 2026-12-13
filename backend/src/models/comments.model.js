@@ -5,22 +5,25 @@ const commentsSchema = new Schema(
     {
         owner: {
             type: Schema.Types.ObjectId,
-            ref: "User"
+            ref: "User",
+            required: true,
         },
         content: {
             type: String,
-            require: true
+            required: true,
+            trim: true,
         },
         video: {
             type: Schema.Types.ObjectId,
-            ref: "Video"
-        }
+            ref: "Video",
+            required: true,
+        },
     },
     {
-        timestamps: true
+        timestamps: true,
     }
-)
+);
 
-commentsSchema.plugin(mongooseAggregatePaginate)
+commentsSchema.plugin(mongooseAggregatePaginate);
 
 export const Comments = mongoose.model("Comments", commentsSchema);

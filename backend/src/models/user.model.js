@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import bcrypt from "bcrypt";
-import jwt from 'jsonwebtoken'
+import jwt from "jsonwebtoken";
 
 const userSchema = new Schema(
     {
@@ -26,39 +26,45 @@ const userSchema = new Schema(
             index: true,
         },
         avatar: {
-            type: String, //cloudinary url
+            type: String,
             required: true,
         },
+        avatarPublicId: {
+            type: String,
+        },
         coverImage: {
-            type: String, //cloudinary url
+            type: String,
         },
-        watchHistory: {
-            type: Schema.Types.ObjectId,
-            ref: "video"
+        coverPublicId: {
+            type: String,
         },
+        watchHistory: [
+            {
+                type: Schema.Types.ObjectId,
+                ref: "Video",
+            },
+        ],
         password: {
             type: String,
             required: [true, "Password is required"],
         },
         refreshToken: {
             type: String,
-        }
+        },
     },
     {
         timestamps: true,
     }
-)
-
+);
 
 userSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
-
     this.password = await bcrypt.hash(this.password, 10);
-})
+});
 
 userSchema.methods.isPasswordCorrect = async function (password) {
-    return await bcrypt.compare(password, this.password)
-}
+    return await bcrypt.compare(password, this.password);
+};
 
 userSchema.methods.genrateAccessToken = function () {
     return jwt.sign(
@@ -66,14 +72,14 @@ userSchema.methods.genrateAccessToken = function () {
             _id: this._id,
             email: this.email,
             userName: this.userName,
-            fullName: this.fullName,
+            fullname: this.fullname,
         },
         process.env.ACCESS_TOKEN_SECRET,
         {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRY
+            expiresIn: process.env.ACCESS_TOKEN_EXPIRY,
         }
-    )
-}
+    );
+};
 
 userSchema.methods.genrateRefreshToken = function () {
     return jwt.sign(
@@ -82,9 +88,9 @@ userSchema.methods.genrateRefreshToken = function () {
         },
         process.env.REFRESH_TOKEN_SECRET,
         {
-            expiresIn: process.env.REFRESH_TOKEN_EXPIRY
+            expiresIn: process.env.REFRESH_TOKEN_EXPIRY,
         }
-    )
-}
+    );
+};
 
-export const User = mongoose.model("User", userSchema)
+export const User = mongoose.model("User", userSchema);
