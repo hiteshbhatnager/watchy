@@ -161,7 +161,7 @@ const deleteComment = asyncHandler(async (req, res) => {
 
     if (comment.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(403, "You are not authorized to delete this comment");
-    }
+    }// why autharizing user here i make already verifyjwt middlware
 
     await Promise.all([
         Likes.deleteMany({ comment: comment._id }),
