@@ -86,10 +86,6 @@ const addVideoToPlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Video not found");
     }
 
-    if (playlist.owner.toString() !== req.user._id.toString()) {
-        throw new ApiError(403, "You are not authorized to modify this playlist");
-    }
-
     const updatedPlaylist = await Playlist.findByIdAndUpdate(
         playlistId,
         { $addToSet: { videos: videoId } },
