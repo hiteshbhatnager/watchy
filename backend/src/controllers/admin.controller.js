@@ -9,10 +9,22 @@ import { Tweets } from "../models/tweets.model.js";
 import { Playlist } from "../models/playlist.model.js";
 import { Likes } from "../models/likes.model.js";
 import { Subscription } from "../models/subscription.model.js";
-import { deleteFileFromCloudinary } from "../utils/cloudinary.js";
+import {
+    deleteFileFromCloudinary,
+    deleteFilesFromCloudinary,
+    deleteLocalFile,
+    extractCloudinaryPublicId,
+    listCloudinaryResources,
+    uploadOnCloudinary,
+} from "../utils/cloudinary.js";
 import { delCachePattern } from "../utils/cache.js";
 import { escapeRegex } from "../middleware/security.middleware.js";
 import { purgeOrphanedRecords, purgeUserAndAccount } from "../utils/userCleanup.js";
+
+const buildDefaultAvatar = (label = "A") => {
+    const initial = encodeURIComponent((label.trim()[0] || "A").toUpperCase());
+    return `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='%23e11d48'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-size='28' font-weight='bold'>${initial}</text></svg>`;
+};
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -84,6 +96,57 @@ const adminLogin = asyncHandler(async (req, res) => {
                 "Admin logged in successfully"
             )
         );
+});
+
+const createUserByAdmin = asyncHandler(async (req, res) => {
+    const { fullname, userName, email, password, role = "admin" } = req.body;
+    const avatarLocalPath = req.file?.path;
+
+    if ([fullname, userName, email, password].some((f) => !f?.trim())) {
+        deleteLocalFile(avatarLocalPath);
+        throw new ApiError(400, "fullname, userName, email and password are required");
+    }
+
+    if (!["user", "moderator", "admin"].includes(role)) {
+        deleteLocalFile(avatarLocalPath);
+        throw new ApiError(400, "Role must be user, moderator, or admin");
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedUser = userName.toLowerCase().trim();
+    const duplicate = await User.exists({
+        $or: [{ email: normalizedEmail }, { userName: normalizedUser }],
+    });
+    if (duplicate) {
+        deleteLocalFile(avatarLocalPath);
+        throw new ApiError(409, "User already exists with this email or username");
+    }
+
+    let avatarUrl = buildDefaultAvatar(fullname);
+    let avatarPublicId = "";
+    if (avatarLocalPath) {
+        const uploaded = await uploadOnCloudinary(avatarLocalPath, { isImage: true });
+        if (uploaded?.url) {
+            avatarUrl = uploaded.url;
+            avatarPublicId = uploaded.public_id || "";
+        }
+    }
+
+    const created = await User.create({
+        fullname: fullname.trim(),
+        userName: normalizedUser,
+        email: normalizedEmail,
+        password,
+        role,
+        avatar: avatarUrl,
+        avatarPublicId,
+    });
+
+    const sanitized = await User.findById(created._id).select("-password -refreshToken");
+
+    return res
+        .status(201)
+        .json(new apiResponse(201, sanitized, `Created ${role} account successfully`));
 });
 
 const getAdminOverview = asyncHandler(async (req, res) => {
@@ -521,8 +584,159 @@ const cleanupOrphansAdmin = asyncHandler(async (req, res) => {
         );
 });
 
+async function buildCloudinaryAuditData() {
+    const [cloudVideos, cloudImages, dbVideos, dbUsers] = await Promise.all([
+        listCloudinaryResources("video"),
+        listCloudinaryResources("image"),
+        Video.find()
+            .select("_id title videoFile videoPublicId thumbnail thumbnailPublicId owner")
+            .populate("owner", "userName fullname email"),
+        User.find().select("_id userName fullname avatar avatarPublicId coverImage coverPublicId"),
+    ]);
+
+    const linkedMap = new Map();
+
+    for (const v of dbVideos) {
+        const videoPid = v.videoPublicId || extractCloudinaryPublicId(v.videoFile);
+        const thumbPid = v.thumbnailPublicId || extractCloudinaryPublicId(v.thumbnail);
+        const ownerInfo = v.owner
+            ? {
+                  _id: v.owner._id,
+                  userName: v.owner.userName,
+                  fullname: v.owner.fullname,
+              }
+            : null;
+
+        if (videoPid) {
+            linkedMap.set(`video:${videoPid}`, {
+                kind: "video",
+                videoId: v._id,
+                videoTitle: v.title,
+                owner: ownerInfo,
+            });
+        }
+        if (thumbPid) {
+            linkedMap.set(`image:${thumbPid}`, {
+                kind: "thumbnail",
+                videoId: v._id,
+                videoTitle: v.title,
+                owner: ownerInfo,
+            });
+        }
+    }
+
+    for (const u of dbUsers) {
+        const avatarPid = u.avatarPublicId || extractCloudinaryPublicId(u.avatar);
+        const coverPid = u.coverPublicId || extractCloudinaryPublicId(u.coverImage);
+        const ownerInfo = {
+            _id: u._id,
+            userName: u.userName,
+            fullname: u.fullname,
+        };
+
+        if (avatarPid) {
+            linkedMap.set(`image:${avatarPid}`, {
+                kind: "avatar",
+                owner: ownerInfo,
+            });
+        }
+        if (coverPid) {
+            linkedMap.set(`image:${coverPid}`, {
+                kind: "cover",
+                owner: ownerInfo,
+            });
+        }
+    }
+
+    const normalize = (resource, resourceType) => {
+        const linkedTo = linkedMap.get(`${resourceType}:${resource.public_id}`) || null;
+        return {
+            public_id: resource.public_id,
+            resource_type: resourceType,
+            format: resource.format,
+            bytes: resource.bytes || 0,
+            secure_url: resource.secure_url,
+            created_at: resource.created_at,
+            linked: Boolean(linkedTo),
+            linkedTo,
+        };
+    };
+
+    const resources = [
+        ...cloudVideos.map((r) => normalize(r, "video")),
+        ...cloudImages.map((r) => normalize(r, "image")),
+    ].sort((a, b) => Number(a.linked) - Number(b.linked));
+
+    const unlinked = resources.filter((r) => !r.linked);
+    const unlinkedBytes = unlinked.reduce((acc, r) => acc + r.bytes, 0);
+
+    return {
+        summary: {
+            total: resources.length,
+            linked: resources.length - unlinked.length,
+            unlinked: unlinked.length,
+            unlinkedBytes,
+        },
+        resources,
+    };
+}
+
+const getCloudinaryAudit = asyncHandler(async (req, res) => {
+    const data = await buildCloudinaryAuditData();
+    return res
+        .status(200)
+        .json(new apiResponse(200, data, "Cloudinary media audit fetched"));
+});
+
+const deleteCloudinaryResource = asyncHandler(async (req, res) => {
+    const publicId = req.query.publicId || req.body?.publicId;
+    const resourceType = req.query.resourceType || req.body?.resourceType || "image";
+
+    if (!publicId) {
+        throw new ApiError(400, "publicId is required");
+    }
+
+    if (!["image", "video"].includes(resourceType)) {
+        throw new ApiError(400, "resourceType must be image or video");
+    }
+
+    await deleteFileFromCloudinary(publicId, resourceType);
+
+    return res
+        .status(200)
+        .json(new apiResponse(200, {}, `Deleted ${publicId} from Cloudinary`));
+});
+
+const purgeUnlinkedCloudinary = asyncHandler(async (req, res) => {
+    const { resources } = await buildCloudinaryAuditData();
+    const unlinkedVideos = resources
+        .filter((r) => !r.linked && r.resource_type === "video")
+        .map((r) => r.public_id);
+    const unlinkedImages = resources
+        .filter((r) => !r.linked && r.resource_type === "image")
+        .map((r) => r.public_id);
+
+    await Promise.all([
+        deleteFilesFromCloudinary(unlinkedVideos, "video"),
+        deleteFilesFromCloudinary(unlinkedImages, "image"),
+    ]);
+
+    const totalRemoved = unlinkedVideos.length + unlinkedImages.length;
+
+    return res
+        .status(200)
+        .json(
+            new apiResponse(
+                200,
+                { removedVideos: unlinkedVideos.length, removedImages: unlinkedImages.length },
+                `Removed ${totalRemoved} unlinked files from Cloudinary`
+            )
+        );
+});
+
 export {
     adminLogin,
+    createUserByAdmin,
     getAdminOverview,
     getAllUsersAdmin,
     updateUserRole,
@@ -538,4 +752,7 @@ export {
     getAllPlaylistsAdmin,
     deletePlaylistAdmin,
     cleanupOrphansAdmin,
+    getCloudinaryAudit,
+    deleteCloudinaryResource,
+    purgeUnlinkedCloudinary,
 };

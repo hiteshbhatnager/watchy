@@ -63,9 +63,46 @@ const deleteFileFromCloudinary = async (publicIdOrUrl, resourceType = "image") =
     }
 };
 
+const listCloudinaryResources = async (resourceType = "video") => {
+    const all = [];
+    let nextCursor;
+    let pages = 0;
+
+    do {
+        const res = await cloudinary.api.resources({
+            resource_type: resourceType,
+            type: "upload",
+            max_results: 100,
+            ...(nextCursor ? { next_cursor: nextCursor } : {}),
+        });
+        if (Array.isArray(res?.resources)) {
+            all.push(...res.resources);
+        }
+        nextCursor = res?.next_cursor;
+        pages += 1;
+    } while (nextCursor && pages < 5);
+
+    return all;
+};
+
+const deleteFilesFromCloudinary = async (publicIds = [], resourceType = "image") => {
+    if (!publicIds.length) return { deleted: {} };
+    const results = [];
+    for (let i = 0; i < publicIds.length; i += 100) {
+        const batch = publicIds.slice(i, i + 100);
+        const res = await cloudinary.api.delete_resources(batch, {
+            resource_type: resourceType,
+        });
+        results.push(res);
+    }
+    return results;
+};
+
 export {
     uploadOnCloudinary,
     deleteFileFromCloudinary,
+    deleteFilesFromCloudinary,
+    listCloudinaryResources,
     deleteLocalFile,
     extractCloudinaryPublicId,
 };

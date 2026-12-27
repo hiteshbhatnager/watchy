@@ -117,3 +117,33 @@ export interface AdminComment {
   video?: { _id: string; title: string };
   createdAt: string;
 }
+
+export interface CloudinaryResource {
+  public_id: string;
+  resource_type: "video" | "image";
+  format: string;
+  bytes: number;
+  secure_url: string;
+  created_at: string;
+  linked: boolean;
+  linkedTo: {
+    kind: "video" | "thumbnail" | "avatar" | "cover";
+    videoId?: string;
+    videoTitle?: string;
+    owner?: {
+      _id: string;
+      userName: string;
+      fullname: string;
+    } | null;
+  } | null;
+}
+
+export interface CloudinaryAudit {
+  summary: {
+    total: number;
+    linked: number;
+    unlinked: number;
+    unlinkedBytes: number;
+  };
+  resources: CloudinaryResource[];
+}

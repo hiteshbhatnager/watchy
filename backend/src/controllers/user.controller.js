@@ -106,9 +106,19 @@ const registerUser = asyncHandler(async (req, res) => {
         throw new ApiError(500, "Something went wrong while registering user");
     }
 
+    const { accessToken, refreshToken } = await generateRefreshAndAccessToken(createdUser._id);
+
     return res
         .status(201)
-        .json(new apiResponse(201, createdUser, "User registered successfully"));
+        .cookie("accessToken", accessToken, accessCookieOptions)
+        .cookie("refreshToken", refreshToken, refreshCookieOptions)
+        .json(
+            new apiResponse(
+                201,
+                { user: createdUser, accessToken, refreshToken },
+                "User registered and logged in successfully"
+            )
+        );
 });
 
 const loginUser = asyncHandler(async (req, res) => {

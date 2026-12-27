@@ -3,11 +3,14 @@ import type { ChannelProfile, User, Video } from "../types";
 
 export const authService = {
   register: (formData: FormData) =>
-    apiRequest<User>("/user/register", {
-      method: "POST",
-      body: formData,
-      skipRefresh: true,
-    }),
+    apiRequest<{ user: User; accessToken: string; refreshToken: string }>(
+      "/user/register",
+      {
+        method: "POST",
+        body: formData,
+        skipRefresh: true,
+      }
+    ),
 
   login: (payload: { email?: string; userName?: string; password: string }) =>
     apiRequest<{ user: User; accessToken: string; refreshToken: string }>(

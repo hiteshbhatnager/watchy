@@ -8,6 +8,7 @@ import { likeService } from "../services/like.service";
 import { subscriptionService } from "../services/subscription.service";
 import { playlistService } from "../services/playlist.service";
 import { WatchPageSkeleton } from "../components/Skeleton";
+import { VideoPlayer } from "../components/VideoPlayer";
 import type { Comment, Playlist, Video } from "../types";
 import { formatDuration, formatViews, timeAgo, toWebpUrl } from "../utils/format";
 
@@ -235,13 +236,11 @@ export function WatchPage() {
   return (
     <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
-        <video
+        <VideoPlayer
           key={video._id}
           src={video.videoFile}
           poster={toWebpUrl(video.thumbnail)}
-          controls
-          autoPlay
-          className="aspect-video w-full rounded-xl bg-black"
+          title={video.title}
         />
 
         <h1 className="text-xl font-bold">{video.title}</h1>

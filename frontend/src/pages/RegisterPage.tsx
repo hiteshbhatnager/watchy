@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { authService } from "../services/auth.service";
 import { Logo } from "../components/Logo";
 import { PasswordInput } from "../components/PasswordInput";
 
 export function RegisterPage() {
+  const { setUser } = useAuth();
   const navigate = useNavigate();
 
   const [fullname, setFullname] = useState("");
@@ -35,8 +37,9 @@ export function RegisterPage() {
       formData.append("avatar", avatar);
       if (coverImage) formData.append("coverImage", coverImage);
 
-      await authService.register(formData);
-      navigate("/login");
+      const res = await authService.register(formData);
+      setUser(res.data.user);
+      navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed");
     } finally {

@@ -11,6 +11,7 @@ import {
     deleteFileFromCloudinary,
     deleteLocalFile,
 } from "../utils/cloudinary.js";
+import { v2 as cloudinary } from "cloudinary";
 import { apiResponse } from "../utils/apiResponse.js";
 import { delCachePattern, getCache, setCache } from "../utils/cache.js";
 import { escapeRegex } from "../middleware/security.middleware.js";
@@ -129,18 +130,31 @@ const uploadVideo = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Video file is required");
     }
 
-    if (!localThumbnailPath) {
-        deleteLocalFile(localVideoPath);
-        throw new ApiError(400, "Thumbnail file is required");
+    const video = await uploadOnCloudinary(localVideoPath);
+    if (!video?.url) {
+        deleteLocalFile(localThumbnailPath);
+        throw new ApiError(500, "Error uploading video to Cloudinary");
     }
 
-    const video = await uploadOnCloudinary(localVideoPath);
-    const thumbnail = await uploadOnCloudinary(localThumbnailPath, { isImage: true });
+    let thumbnailUrl = "";
+    let thumbnailPublicId = "";
 
-    if (!video?.url || !thumbnail?.url) {
-        if (video?.public_id) await deleteFileFromCloudinary(video.public_id, "video");
-        if (thumbnail?.public_id) await deleteFileFromCloudinary(thumbnail.public_id, "image");
-        throw new ApiError(500, "Error uploading video or thumbnail to Cloudinary");
+    if (localThumbnailPath) {
+        const thumbnail = await uploadOnCloudinary(localThumbnailPath, { isImage: true });
+        if (!thumbnail?.url) {
+            await deleteFileFromCloudinary(video.public_id, "video");
+            throw new ApiError(500, "Error uploading thumbnail to Cloudinary");
+        }
+        thumbnailUrl = thumbnail.url;
+        thumbnailPublicId = thumbnail.public_id || "";
+    } else {
+        // Auto-capture the first frame (0s) of the uploaded video as a WebP thumbnail
+        thumbnailUrl = cloudinary.url(video.public_id, {
+            resource_type: "video",
+            format: "webp",
+            secure: true,
+            transformation: [{ start_offset: "0" }, { quality: "auto" }],
+        });
     }
 
     const publishFlag =
@@ -156,8 +170,8 @@ const uploadVideo = asyncHandler(async (req, res) => {
         isPublish: publishFlag,
         videoFile: video.url,
         videoPublicId: video.public_id,
-        thumbnail: thumbnail.url,
-        thumbnailPublicId: thumbnail.public_id,
+        thumbnail: thumbnailUrl,
+        thumbnailPublicId,
         duration: video.duration || 0,
         owner: req.user._id,
     });

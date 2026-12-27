@@ -2,6 +2,7 @@ import { apiRequest } from "../api/client";
 import type {
   AdminComment,
   AdminOverview,
+  CloudinaryAudit,
   PaginatedResult,
   Playlist,
   Tweet,
@@ -19,6 +20,12 @@ export const adminService = {
         skipRefresh: true,
       }
     ),
+
+  createUser: (formData: FormData) =>
+    apiRequest<User>("/admin/users", {
+      method: "POST",
+      body: formData,
+    }),
 
   getOverview: () => apiRequest<AdminOverview>("/admin/overview"),
 
@@ -92,4 +99,18 @@ export const adminService = {
     apiRequest<{ deletedVideos: number }>("/admin/cleanup-orphans", {
       method: "POST",
     }),
+
+  getCloudinaryAudit: () => apiRequest<CloudinaryAudit>("/admin/cloudinary"),
+
+  deleteCloudinaryResource: (publicId: string, resourceType: "video" | "image") =>
+    apiRequest<Record<string, never>>(
+      `/admin/cloudinary?publicId=${encodeURIComponent(publicId)}&resourceType=${resourceType}`,
+      { method: "DELETE" }
+    ),
+
+  purgeUnlinkedCloudinary: () =>
+    apiRequest<{ removedVideos: number; removedImages: number }>(
+      "/admin/cloudinary/purge-unlinked",
+      { method: "POST" }
+    ),
 };
