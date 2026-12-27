@@ -1,15 +1,21 @@
 import type { ReactNode } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
-    return <div>Loading...</div>;
+    return (
+      <div className="flex h-64 items-center justify-center text-sm text-zinc-400">
+        Checking session...
+      </div>
+    );
   }
 
   if (!user) {
-    return <div>Please sign in to access this page.</div>;
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
   return <>{children}</>;

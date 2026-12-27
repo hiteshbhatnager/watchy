@@ -1,7 +1,10 @@
 import { apiRequest } from "../api/client";
-import type { Tweet } from "../types";
+import type { PaginatedResult, Tweet } from "../types";
 
 export const tweetService = {
+  getAllTweets: (page = 1, limit = 15) =>
+    apiRequest<PaginatedResult<Tweet>>(`/tweet?page=${page}&limit=${limit}`),
+
   createTweet: (content: string) =>
     apiRequest<Tweet>("/tweet", {
       method: "POST",

@@ -17,12 +17,14 @@ const deleteLocalFile = (localPath) => {
     }
 };
 
-const uploadOnCloudinary = async (localFilePath) => {
+const uploadOnCloudinary = async (localFilePath, { isImage = false } = {}) => {
     try {
         if (!localFilePath) return null;
-        const response = await cloudinary.uploader.upload(localFilePath, {
-            resource_type: "auto",
-        });
+        const options = isImage
+            ? { resource_type: "image", format: "webp", quality: "auto" }
+            : { resource_type: "auto" };
+
+        const response = await cloudinary.uploader.upload(localFilePath, options);
         deleteLocalFile(localFilePath);
         return response;
     } catch (error) {

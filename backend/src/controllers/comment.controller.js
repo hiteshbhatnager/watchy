@@ -50,18 +50,14 @@ const getAllComment = asyncHandler(async (req, res) => {
             $addFields: {
                 owner: { $first: "$owner" },
                 likesCount: { $size: "$likes" },
-                isLiked: {
-                    $cond: {
-                        if: {
-                            $in: [
-                                new mongoose.Types.ObjectId(req.user?._id),
-                                "$likes.likedBy",
-                            ],
-                        },
-                        then: true,
-                        else: false,
-                    },
-                },
+                isLiked: req.user?._id
+                    ? {
+                          $in: [
+                              new mongoose.Types.ObjectId(req.user._id),
+                              "$likes.likedBy",
+                          ],
+                      }
+                    : false,
             },
         },
         {
@@ -159,7 +155,8 @@ const deleteComment = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Comment not found");
     }
 
-    if (comment.owner.toString() !== req.user._id.toString()) {
+    const isPrivileged = ["admin", "moderator"].includes(req.user.role);
+    if (comment.owner.toString() !== req.user._id.toString() && !isPrivileged) {
         throw new ApiError(403, "You are not authorized to delete this comment");
     }// why autharizing user here i make already verifyjwt middlware
 

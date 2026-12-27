@@ -1,5 +1,5 @@
 import { apiRequest } from "../api/client";
-import type { VideoOwner } from "../types";
+import type { Video, VideoOwner } from "../types";
 
 export const subscriptionService = {
   toggleSubscription: (channelId: string) =>
@@ -12,4 +12,6 @@ export const subscriptionService = {
 
   getSubscribedChannels: (subscriberId: string) =>
     apiRequest<VideoOwner[]>(`/subscription/u/${subscriberId}`),
+
+  getSubscribedFeed: () => apiRequest<Video[]>("/subscription/feed"),
 };

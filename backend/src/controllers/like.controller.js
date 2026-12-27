@@ -6,6 +6,7 @@ import { Tweets } from "../models/tweets.model.js";
 import { ApiError } from "../utils/apiError.js";
 import { apiResponse } from "../utils/apiResponse.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { delCachePattern } from "../utils/cache.js";
 
 const toggleLikeByField = async ({ field, id, Model, label, userId, res }) => {
     if (!mongoose.isValidObjectId(id)) {
@@ -24,6 +25,7 @@ const toggleLikeByField = async ({ field, id, Model, label, userId, res }) => {
 
     if (existingLike) {
         await Likes.findByIdAndDelete(existingLike._id);
+        if (field === "tweet") await delCachePattern("tweets:");
         return res
             .status(200)
             .json(new apiResponse(200, { isLiked: false }, `${label} unliked successfully`));
@@ -33,6 +35,8 @@ const toggleLikeByField = async ({ field, id, Model, label, userId, res }) => {
         [field]: id,
         likedBy: userId,
     });
+
+    if (field === "tweet") await delCachePattern("tweets:");
 
     return res
         .status(200)

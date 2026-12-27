@@ -20,6 +20,7 @@ export interface User {
   userName: string;
   email: string;
   fullname: string;
+  role?: "user" | "moderator" | "admin";
   avatar: string;
   coverImage?: string;
   watchHistory?: string[];
@@ -46,12 +47,15 @@ export interface Video {
   thumbnail: string;
   title: string;
   description: string;
+  discription?: string;
   duration: number;
   views: number;
-  owner: VideoOwner;
+  owner?: VideoOwner;
   isPublish: boolean;
   likesCount?: number;
   isLiked?: boolean;
+  subscribersCount?: number;
+  isSubscribed?: boolean;
   createdAt: string;
   updatedAt: string;
 }

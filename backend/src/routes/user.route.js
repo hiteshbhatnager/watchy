@@ -13,7 +13,7 @@ import {
     getWatchHistory,
 } from "../controllers/user.controller.js";
 
-import verifyJwt from "../middleware/auth.middleware.js";
+import verifyJwt, { optionalVerifyJwt } from "../middleware/auth.middleware.js";
 import { upload } from "../middleware/multer.middleware.js";
 
 const router = express.Router();
@@ -28,6 +28,7 @@ router.route("/register").post(
 
 router.route("/login").post(loginUser);
 router.route("/refresh-token").post(refreshAccessToken);
+router.route("/c/:userName").get(optionalVerifyJwt, getUserChanelProfile);
 
 // Secured routes
 router.route("/logout").post(verifyJwt, logoutUser);
@@ -36,7 +37,6 @@ router.route("/get-current-user").get(verifyJwt, getCurrentUser);
 router.route("/update-profile").patch(verifyJwt, updateUserDetail);
 router.route("/update-avatar").patch(verifyJwt, upload.single("avatar"), updateAvatar);
 router.route("/update-cover").patch(verifyJwt, upload.single("coverImage"), updateCover);
-router.route("/c/:userName").get(verifyJwt, getUserChanelProfile);
 router.route("/watch-history").get(verifyJwt, getWatchHistory);
 
 export default router;

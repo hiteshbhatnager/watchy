@@ -7,13 +7,33 @@ import {
     deleteLocalFile,
 } from "../utils/cloudinary.js";
 import { apiResponse } from "../utils/apiResponse.js";
+import { delCachePattern, getCache, setCache } from "../utils/cache.js";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
-const cookieOptions = {
+const isProd = process.env.NODE_ENV === "production";
+
+const accessCookieOptions = {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/",
+    maxAge: 24 * 60 * 60 * 1000, // 1 day
+};
+
+const refreshCookieOptions = {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/",
+    maxAge: 10 * 24 * 60 * 60 * 1000, // 10 days
+};
+
+const clearCookieOptions = {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/",
 };
 
 const generateRefreshAndAccessToken = async (userId) => {
@@ -58,9 +78,9 @@ const registerUser = asyncHandler(async (req, res) => {
         throw new ApiError(409, "User already exists with this email or username");
     }
 
-    const avatar = await uploadOnCloudinary(avatarLocalPath);
+    const avatar = await uploadOnCloudinary(avatarLocalPath, { isImage: true });
     const coverImage = coverImageLocalPath
-        ? await uploadOnCloudinary(coverImageLocalPath)
+        ? await uploadOnCloudinary(coverImageLocalPath, { isImage: true })
         : null;
 
     if (!avatar?.url) {
@@ -69,6 +89,7 @@ const registerUser = asyncHandler(async (req, res) => {
 
     const user = await User.create({
         fullname: fullname.trim(),
+        role: "user",
         avatar: avatar.url,
         avatarPublicId: avatar.public_id,
         coverImage: coverImage?.url || "",
@@ -119,8 +140,8 @@ const loginUser = asyncHandler(async (req, res) => {
 
     return res
         .status(200)
-        .cookie("accessToken", accessToken, cookieOptions)
-        .cookie("refreshToken", refreshToken, cookieOptions)
+        .cookie("accessToken", accessToken, accessCookieOptions)
+        .cookie("refreshToken", refreshToken, refreshCookieOptions)
         .json(
             new apiResponse(
                 200,
@@ -143,8 +164,8 @@ const logoutUser = asyncHandler(async (req, res) => {
 
     return res
         .status(200)
-        .clearCookie("accessToken", cookieOptions)
-        .clearCookie("refreshToken", cookieOptions)
+        .clearCookie("accessToken", clearCookieOptions)
+        .clearCookie("refreshToken", clearCookieOptions)
         .json(new apiResponse(200, {}, "User logged out successfully"));
 });
 
@@ -179,8 +200,8 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 
     return res
         .status(200)
-        .cookie("accessToken", accessToken, cookieOptions)
-        .cookie("refreshToken", refreshToken, cookieOptions)
+        .cookie("accessToken", accessToken, accessCookieOptions)
+        .cookie("refreshToken", refreshToken, refreshCookieOptions)
         .json(
             new apiResponse(
                 200,
@@ -275,7 +296,7 @@ const updateAvatar = asyncHandler(async (req, res) => {
     }
 
     const oldAvatarPublicId = user.avatarPublicId;
-    const avatar = await uploadOnCloudinary(avatarLocalPath);
+    const avatar = await uploadOnCloudinary(avatarLocalPath, { isImage: true });
 
     if (!avatar?.url || !avatar?.public_id) {
         throw new ApiError(500, "Error uploading avatar");
@@ -288,6 +309,9 @@ const updateAvatar = asyncHandler(async (req, res) => {
     if (oldAvatarPublicId) {
         await deleteFileFromCloudinary(oldAvatarPublicId, "image");
     }
+
+    await delCachePattern("channel:");
+    await delCachePattern("videos:");
 
     return res
         .status(200)
@@ -309,7 +333,7 @@ const updateCover = asyncHandler(async (req, res) => {
     }
 
     const oldCoverPublicId = user.coverPublicId;
-    const cover = await uploadOnCloudinary(coverLocalPath);
+    const cover = await uploadOnCloudinary(coverLocalPath, { isImage: true });
 
     if (!cover?.url || !cover?.public_id) {
         throw new ApiError(500, "Error uploading cover image");
@@ -323,6 +347,8 @@ const updateCover = asyncHandler(async (req, res) => {
         await deleteFileFromCloudinary(oldCoverPublicId, "image");
     }
 
+    await delCachePattern("channel:");
+
     return res
         .status(200)
         .json(new apiResponse(200, user, "Cover image updated successfully"));
@@ -335,10 +361,19 @@ const getUserChanelProfile = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Username is missing");
     }
 
+    const normalizedName = userName.toLowerCase().trim();
+    const cacheKey = `channel:${normalizedName}:${req.user?._id || "guest"}`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+        return res
+            .status(200)
+            .json(new apiResponse(200, cached, "Channel data fetched successfully"));
+    }
+
     const channel = await User.aggregate([
         {
             $match: {
-                userName: userName.toLowerCase().trim(),
+                userName: normalizedName,
             },
         },
         {
@@ -361,18 +396,14 @@ const getUserChanelProfile = asyncHandler(async (req, res) => {
             $addFields: {
                 subscriberCount: { $size: "$subscribers" },
                 channelSubscribedToCount: { $size: "$subscribedTo" },
-                isSubscribed: {
-                    $cond: {
-                        if: {
-                            $in: [
-                                new mongoose.Types.ObjectId(req.user?._id),
-                                "$subscribers.subscriber",
-                            ],
-                        },
-                        then: true,
-                        else: false,
-                    },
-                },
+                isSubscribed: req.user?._id
+                    ? {
+                          $in: [
+                              new mongoose.Types.ObjectId(req.user._id),
+                              "$subscribers.subscriber",
+                          ],
+                      }
+                    : false,
             },
         },
         {
@@ -393,6 +424,8 @@ const getUserChanelProfile = asyncHandler(async (req, res) => {
     if (!channel?.length) {
         throw new ApiError(404, "Channel does not exist");
     }
+
+    await setCache(cacheKey, channel[0], 60);
 
     return res
         .status(200)

@@ -4,6 +4,8 @@ import { ApiError } from "../utils/apiError.js";
 import { apiResponse } from "../utils/apiResponse.js";
 import { Subscription } from "../models/subscription.model.js";
 import { User } from "../models/user.model.js";
+import { Video } from "../models/video.model.js";
+import { delCachePattern } from "../utils/cache.js";
 
 const toggleSubscription = asyncHandler(async (req, res) => {
     const { channelId } = req.params;
@@ -28,6 +30,7 @@ const toggleSubscription = asyncHandler(async (req, res) => {
 
     if (existingSubscription) {
         await Subscription.findByIdAndDelete(existingSubscription._id);
+        await delCachePattern("channel:");
         return res
             .status(200)
             .json(
@@ -39,6 +42,8 @@ const toggleSubscription = asyncHandler(async (req, res) => {
         subscriber: req.user._id,
         channel: channelId,
     });
+
+    await delCachePattern("channel:");
 
     return res
         .status(200)
@@ -143,4 +148,31 @@ const getSubscribedChannels = asyncHandler(async (req, res) => {
         );
 });
 
-export { toggleSubscription, getUserChannelSubscribers, getSubscribedChannels };
+const getSubscribedFeed = asyncHandler(async (req, res) => {
+    const subscriptions = await Subscription.find({
+        subscriber: req.user._id,
+    }).select("channel");
+
+    const channelIds = subscriptions.map((s) => s.channel);
+
+    const videos = channelIds.length
+        ? await Video.find({
+              owner: { $in: channelIds },
+              isPublish: true,
+          })
+              .populate("owner", "userName fullname avatar")
+              .sort({ createdAt: -1 })
+              .limit(40)
+        : [];
+
+    return res
+        .status(200)
+        .json(new apiResponse(200, videos, "Subscription feed fetched successfully"));
+});
+
+export {
+    toggleSubscription,
+    getUserChannelSubscribers,
+    getSubscribedChannels,
+    getSubscribedFeed,
+};

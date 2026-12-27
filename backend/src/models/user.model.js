@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import argon2 from "argon2";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
@@ -24,6 +25,11 @@ const userSchema = new Schema(
             required: true,
             trim: true,
             index: true,
+        },
+        role: {
+            type: String,
+            enum: ["user", "moderator", "admin"],
+            default: "user",
         },
         avatar: {
             type: String,
@@ -59,10 +65,19 @@ const userSchema = new Schema(
 
 userSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
-    this.password = await bcrypt.hash(this.password, 10);
+    this.password = await argon2.hash(this.password, {
+        type: argon2.argon2id,
+        memoryCost: 19456,
+        timeCost: 2,
+        parallelism: 1,
+    });
 });
 
 userSchema.methods.isPasswordCorrect = async function (password) {
+    if (!this.password || !password) return false;
+    if (this.password.startsWith("$argon2")) {
+        return await argon2.verify(this.password, password);
+    }
     return await bcrypt.compare(password, this.password);
 };
 
@@ -73,6 +88,7 @@ userSchema.methods.genrateAccessToken = function () {
             email: this.email,
             userName: this.userName,
             fullname: this.fullname,
+            role: this.role,
         },
         process.env.ACCESS_TOKEN_SECRET,
         {

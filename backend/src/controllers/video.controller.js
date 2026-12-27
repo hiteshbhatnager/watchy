@@ -4,12 +4,15 @@ import { Video } from "../models/video.model.js";
 import { User } from "../models/user.model.js";
 import { Likes } from "../models/likes.model.js";
 import { Comments } from "../models/comments.model.js";
+import { Subscription } from "../models/subscription.model.js";
 import {
     uploadOnCloudinary,
     deleteFileFromCloudinary,
     deleteLocalFile,
 } from "../utils/cloudinary.js";
 import { apiResponse } from "../utils/apiResponse.js";
+import { delCachePattern, getCache, setCache } from "../utils/cache.js";
+import { escapeRegex } from "../middleware/security.middleware.js";
 import mongoose from "mongoose";
 
 const getAllVideos = asyncHandler(async (req, res) => {
@@ -25,9 +28,10 @@ const getAllVideos = asyncHandler(async (req, res) => {
     const matchStage = {};
 
     if (query?.trim()) {
+        const safeRegex = escapeRegex(query.trim());
         matchStage.$or = [
-            { title: { $regex: query.trim(), $options: "i" } },
-            { description: { $regex: query.trim(), $options: "i" } },
+            { title: { $regex: safeRegex, $options: "i" } },
+            { description: { $regex: safeRegex, $options: "i" } },
         ];
     }
 
@@ -46,6 +50,22 @@ const getAllVideos = asyncHandler(async (req, res) => {
     const allowedSortFields = ["createdAt", "views", "duration", "title"];
     const sortField = allowedSortFields.includes(sortBy) ? sortBy : "createdAt";
     const sortDirection = sortType === "asc" ? 1 : -1;
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
+    const isOwnerView = Boolean(userId && req.user && userId === req.user._id.toString());
+    const cacheKey = isOwnerView
+        ? null
+        : `videos:list:${pageNum}:${limitNum}:${query || ""}:${sortField}:${sortDirection}:${userId || "all"}`;
+
+    if (cacheKey) {
+        const cached = await getCache(cacheKey);
+        if (cached) {
+            return res
+                .status(200)
+                .json(new apiResponse(200, cached, "Successfully fetched videos"));
+        }
+    }
 
     const aggregate = Video.aggregate([
         { $match: matchStage },
@@ -74,12 +94,14 @@ const getAllVideos = asyncHandler(async (req, res) => {
         { $sort: { [sortField]: sortDirection } },
     ]);
 
-    const options = {
-        page: Math.max(1, parseInt(page, 10) || 1),
-        limit: Math.min(50, Math.max(1, parseInt(limit, 10) || 10)),
-    };
+    const result = await Video.aggregatePaginate(aggregate, {
+        page: pageNum,
+        limit: limitNum,
+    });
 
-    const result = await Video.aggregatePaginate(aggregate, options);
+    if (cacheKey) {
+        await setCache(cacheKey, result, 45);
+    }
 
     return res
         .status(200)
@@ -112,7 +134,7 @@ const uploadVideo = asyncHandler(async (req, res) => {
     }
 
     const video = await uploadOnCloudinary(localVideoPath);
-    const thumbnail = await uploadOnCloudinary(localThumbnailPath);
+    const thumbnail = await uploadOnCloudinary(localThumbnailPath, { isImage: true });
 
     if (!video?.url || !thumbnail?.url) {
         if (video?.public_id) await deleteFileFromCloudinary(video.public_id, "video");
@@ -138,6 +160,8 @@ const uploadVideo = asyncHandler(async (req, res) => {
         duration: video.duration || 0,
         owner: req.user._id,
     });
+
+    await delCachePattern("videos:");
 
     return res
         .status(201)
@@ -177,12 +201,22 @@ const getVideoById = asyncHandler(async (req, res) => {
         });
     }
 
-    const [likesCount, isLikedDoc] = await Promise.all([
-        Likes.countDocuments({ video: video._id }),
-        req.user?._id
-            ? Likes.exists({ video: video._id, likedBy: req.user._id })
-            : null,
-    ]);
+    const ownerId = video.owner?._id || video.owner;
+
+    const [likesCount, isLikedDoc, subscribersCount, isSubscribedDoc] =
+        await Promise.all([
+            Likes.countDocuments({ video: video._id }),
+            req.user?._id
+                ? Likes.exists({ video: video._id, likedBy: req.user._id })
+                : null,
+            ownerId ? Subscription.countDocuments({ channel: ownerId }) : 0,
+            req.user?._id && ownerId
+                ? Subscription.exists({
+                      channel: ownerId,
+                      subscriber: req.user._id,
+                  })
+                : null,
+        ]);
 
     return res.status(200).json(
         new apiResponse(
@@ -191,6 +225,8 @@ const getVideoById = asyncHandler(async (req, res) => {
                 ...video.toObject(),
                 likesCount,
                 isLiked: Boolean(isLikedDoc),
+                subscribersCount,
+                isSubscribed: Boolean(isSubscribedDoc),
             },
             "Video fetched successfully"
         )
@@ -228,7 +264,7 @@ const updateVideo = asyncHandler(async (req, res) => {
     if (description?.trim()) video.description = description.trim();
 
     if (thumbnailLocalPath) {
-        const uploadedThumb = await uploadOnCloudinary(thumbnailLocalPath);
+        const uploadedThumb = await uploadOnCloudinary(thumbnailLocalPath, { isImage: true });
         if (!uploadedThumb?.url) {
             throw new ApiError(500, "Error uploading thumbnail");
         }
@@ -241,6 +277,7 @@ const updateVideo = asyncHandler(async (req, res) => {
     }
 
     await video.save();
+    await delCachePattern("videos:");
 
     return res
         .status(200)
@@ -260,7 +297,8 @@ const deleteVideo = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Video not found");
     }
 
-    if (video.owner.toString() !== req.user._id.toString()) {
+    const isPrivileged = ["admin", "moderator"].includes(req.user.role);
+    if (video.owner.toString() !== req.user._id.toString() && !isPrivileged) {
         throw new ApiError(403, "You are not authorized to delete this video");
     }
 
@@ -275,6 +313,8 @@ const deleteVideo = asyncHandler(async (req, res) => {
         Comments.deleteMany({ video: video._id }),
         Video.findByIdAndDelete(videoId),
     ]);
+
+    await delCachePattern("videos:");
 
     return res
         .status(200)
@@ -300,6 +340,7 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
 
     video.isPublish = !video.isPublish;
     await video.save();
+    await delCachePattern("videos:");
 
     return res
         .status(200)
