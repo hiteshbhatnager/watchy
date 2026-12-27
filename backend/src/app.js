@@ -62,6 +62,7 @@ import adminRouter from "./routes/admin.route.js";
 app.use("/api/v1/user/login", authLimiter);
 app.use("/api/v1/user/register", authLimiter);
 app.use("/api/v1/user/refresh-token", authLimiter);
+app.use("/api/v1/admin/login", authLimiter);
 
 // Routes declaration
 app.use("/api/v1/healthcheck", healthcheckRouter);

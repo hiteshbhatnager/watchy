@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { Pencil, Trash2, Video as VideoIcon } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { AlertTriangle, Pencil, Trash2, Video as VideoIcon } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { dashboardService } from "../services/dashboard.service";
 import { videoService } from "../services/video.service";
@@ -12,6 +12,7 @@ import { formatViews, toWebpUrl } from "../utils/format";
 
 export function DashboardPage() {
   const { user, setUser } = useAuth();
+  const navigate = useNavigate();
   const [stats, setStats] = useState<ChannelStats | null>(null);
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +27,8 @@ export function DashboardPage() {
   const [oldPass, setOldPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [confPass, setConfPass] = useState("");
+  const [deletePass, setDeletePass] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -113,6 +116,32 @@ export function DashboardPage() {
       setStatusMsg("Password changed successfully.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to change password");
+    }
+  };
+
+  const handleDeleteAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!deletePass) return;
+    if (
+      !window.confirm(
+        "Are you sure? This will permanently delete your account, all uploaded videos, comments, tweets, playlists, and Cloudinary media."
+      )
+    ) {
+      return;
+    }
+
+    setErrorMsg("");
+    setDeletingAccount(true);
+    try {
+      await authService.deleteAccount(deletePass);
+      setUser(null);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to delete account"
+      );
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -395,6 +424,46 @@ export function DashboardPage() {
             </button>
           </form>
         </div>
+
+        <form
+          onSubmit={handleDeleteAccount}
+          className="rounded-xl border border-red-900/70 bg-red-950/20 p-5"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-950 text-red-400">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div className="flex-1 space-y-3">
+              <div>
+                <h3 className="font-semibold text-red-300">
+                  Danger Zone — Delete Account
+                </h3>
+                <p className="mt-0.5 text-xs text-zinc-300">
+                  Permanently delete your account, channel, all videos, thumbnails,
+                  comments, tweets, and playlists from both the database and
+                  Cloudinary. This action cannot be undone.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[240px] flex-1">
+                  <PasswordInput
+                    required
+                    value={deletePass}
+                    onChange={(e) => setDeletePass(e.target.value)}
+                    placeholder="Enter your current password to confirm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={deletingAccount || !deletePass}
+                  className="h-10 rounded-lg bg-red-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+                >
+                  {deletingAccount ? "Deleting Account..." : "Delete My Account"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
       </div>
     </section>
   );

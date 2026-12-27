@@ -45,13 +45,13 @@ export function RegisterPage() {
   };
 
   return (
-    <section className="mx-auto mt-6 max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 shadow-xl">
-      <div className="mb-4 flex justify-center">
-        <Logo />
+    <section className="mx-auto mt-6 max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-7 shadow-2xl">
+      <div className="mb-5 flex justify-center">
+        <Logo size="lg" />
       </div>
-      <h1 className="text-center text-2xl font-bold">Create your account</h1>
-      <p className="mt-1 text-center text-sm text-zinc-400">
-        Join Watchy to upload, like, and subscribe.
+      <h1 className="text-center text-2xl font-bold text-white">Create your account</h1>
+      <p className="mt-1 text-center text-sm text-zinc-300">
+        Join Reelix to upload, like, and subscribe.
       </p>
 
       {error && (

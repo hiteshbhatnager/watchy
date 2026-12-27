@@ -17,6 +17,19 @@ const deleteLocalFile = (localPath) => {
     }
 };
 
+const extractCloudinaryPublicId = (url) => {
+    if (!url || typeof url !== "string" || !url.includes("res.cloudinary.com")) {
+        return null;
+    }
+    try {
+        const parsed = new URL(url);
+        const match = parsed.pathname.match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[^/.]+)?$/);
+        return match?.[1] || null;
+    } catch {
+        return null;
+    }
+};
+
 const uploadOnCloudinary = async (localFilePath, { isImage = false } = {}) => {
     try {
         if (!localFilePath) return null;
@@ -34,8 +47,12 @@ const uploadOnCloudinary = async (localFilePath, { isImage = false } = {}) => {
     }
 };
 
-const deleteFileFromCloudinary = async (publicId, resourceType = "image") => {
+const deleteFileFromCloudinary = async (publicIdOrUrl, resourceType = "image") => {
     try {
+        if (!publicIdOrUrl) return null;
+        const publicId = publicIdOrUrl.includes("res.cloudinary.com")
+            ? extractCloudinaryPublicId(publicIdOrUrl)
+            : publicIdOrUrl;
         if (!publicId) return null;
         return await cloudinary.uploader.destroy(publicId, {
             resource_type: resourceType,
@@ -46,4 +63,9 @@ const deleteFileFromCloudinary = async (publicId, resourceType = "image") => {
     }
 };
 
-export { uploadOnCloudinary, deleteFileFromCloudinary, deleteLocalFile };
+export {
+    uploadOnCloudinary,
+    deleteFileFromCloudinary,
+    deleteLocalFile,
+    extractCloudinaryPublicId,
+};

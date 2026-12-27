@@ -10,7 +10,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0f0f0f] text-zinc-100">
+    <div className="flex min-h-screen flex-col bg-[#0b0b0e] text-zinc-100">
       <Navbar onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
       <div className="flex flex-1">
         <Sidebar
@@ -19,8 +19,8 @@ export function Layout({ children }: { children: ReactNode }) {
             if (window.innerWidth < 768) setSidebarOpen(false);
           }}
         />
-        <main className="min-w-0 flex-1 p-4 sm:p-6">
-          <div key={location.pathname} className="animate-page-enter">
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <div key={location.pathname} className="mx-auto max-w-[1440px] animate-page-enter">
             {children}
           </div>
         </main>

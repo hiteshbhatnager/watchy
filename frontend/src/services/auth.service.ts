@@ -58,4 +58,10 @@ export const authService = {
     apiRequest<ChannelProfile>(`/user/c/${encodeURIComponent(userName)}`),
 
   getWatchHistory: () => apiRequest<Video[]>("/user/watch-history"),
+
+  deleteAccount: (password: string) =>
+    apiRequest<Record<string, never>>("/user/delete-account", {
+      method: "DELETE",
+      body: JSON.stringify({ password }),
+    }),
 };

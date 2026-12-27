@@ -31,6 +31,10 @@ const userSchema = new Schema(
             enum: ["user", "moderator", "admin"],
             default: "user",
         },
+        isBlocked: {
+            type: Boolean,
+            default: false,
+        },
         avatar: {
             type: String,
             required: true,
@@ -71,6 +75,14 @@ userSchema.pre("save", async function () {
         timeCost: 2,
         parallelism: 1,
     });
+});
+
+userSchema.pre("findOneAndDelete", async function () {
+    const doc = await this.model.findOne(this.getFilter()).select("_id avatar avatarPublicId coverImage coverPublicId");
+    if (doc) {
+        const { purgeUserContent } = await import("../utils/userCleanup.js");
+        await purgeUserContent(doc._id, doc);
+    }
 });
 
 userSchema.methods.isPasswordCorrect = async function (password) {

@@ -138,7 +138,8 @@ const deletePlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Playlist not found");
     }
 
-    if (playlist.owner.toString() !== req.user._id.toString()) {
+    const isPrivileged = ["admin", "moderator"].includes(req.user.role);
+    if (playlist.owner.toString() !== req.user._id.toString() && !isPrivileged) {
         throw new ApiError(403, "You are not authorized to delete this playlist");
     }
 

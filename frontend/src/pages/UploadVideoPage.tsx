@@ -41,9 +41,9 @@ export function UploadVideoPage() {
   };
 
   return (
-    <section className="mx-auto max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
-      <h1 className="text-2xl font-bold">Upload Video</h1>
-      <p className="mt-1 text-sm text-zinc-400">
+    <section className="mx-auto max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-7 shadow-xl">
+      <h1 className="text-2xl font-bold text-white">Upload Video</h1>
+      <p className="mt-1 text-sm text-zinc-300">
         Publish a new video to your channel.
       </p>
 

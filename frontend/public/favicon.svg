@@ -1,11 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="watchyGrad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF2E4C" />
-      <stop offset="100%" stop-color="#B91C1C" />
+    <linearGradient id="reelixBg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF2A5F" />
+      <stop offset="55%" stop-color="#E11D48" />
+      <stop offset="100%" stop-color="#FB7185" />
+    </linearGradient>
+    <linearGradient id="reelixBeam" x1="16" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
   </defs>
-  <rect x="4" y="8" width="56" height="48" rx="14" fill="url(#watchyGrad)" />
-  <path d="M26 22.5C26 21.1 27.5 20.2 28.7 20.9L44.2 30.4C45.4 31.1 45.4 32.9 44.2 33.6L28.7 43.1C27.5 43.8 26 42.9 26 41.5V22.5Z" fill="#FFFFFF" />
-  <circle cx="17" cy="20" r="2.5" fill="#FFFFFF" fill-opacity="0.7" />
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#reelixBg)" />
+  <rect x="5" y="5" width="54" height="54" rx="15" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5" />
+  <path d="M12 18C20 10 38 8 52 16V30C38 24 22 26 12 34V18Z" fill="url(#reelixBeam)" />
+  <path d="M21 19.5C21 17.8 22.8 16.8 24.3 17.6L46.5 30.1C48 30.9 48 33.1 46.5 33.9L24.3 46.4C22.8 47.2 21 46.2 21 44.5V19.5Z" fill="#FFFFFF" />
+  <path d="M21 28.5L34.5 32L21 35.5V28.5Z" fill="#E11D48" />
+  <circle cx="15.5" cy="15.5" r="2.2" fill="#FFFFFF" fill-opacity="0.85" />
 </svg>

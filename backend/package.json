@@ -8,7 +8,8 @@
   "main": "server.js",
   "scripts": {
     "dev": "nodemon -r dotenv/config --experimental-json-modules src/server.js",
-    "test": "node src/server.js"
+    "test": "node src/server.js",
+    "make-admin": "node -r dotenv/config src/scripts/makeAdmin.js"
   },
   "dependencies": {
     "argon2": "^0.45.3",

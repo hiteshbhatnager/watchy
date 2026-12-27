@@ -112,7 +112,7 @@ export function HomePage() {
           description={
             query
               ? `We couldn't find any videos matching "${query}".`
-              : "Upload the first video to kickstart your Watchy feed."
+              : "Upload the first video to kickstart your Reelix feed."
           }
           actionLabel={query ? undefined : "Upload Video"}
           actionTo={query ? undefined : "/upload"}

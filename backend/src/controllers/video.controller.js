@@ -5,6 +5,7 @@ import { User } from "../models/user.model.js";
 import { Likes } from "../models/likes.model.js";
 import { Comments } from "../models/comments.model.js";
 import { Subscription } from "../models/subscription.model.js";
+import { Playlist } from "../models/playlist.model.js";
 import {
     uploadOnCloudinary,
     deleteFileFromCloudinary,
@@ -268,11 +269,11 @@ const updateVideo = asyncHandler(async (req, res) => {
         if (!uploadedThumb?.url) {
             throw new ApiError(500, "Error uploading thumbnail");
         }
-        const oldThumbPublicId = video.thumbnailPublicId;
+        const oldThumbRef = video.thumbnailPublicId || video.thumbnail;
         video.thumbnail = uploadedThumb.url;
         video.thumbnailPublicId = uploadedThumb.public_id;
-        if (oldThumbPublicId) {
-            await deleteFileFromCloudinary(oldThumbPublicId, "image");
+        if (oldThumbRef) {
+            await deleteFileFromCloudinary(oldThumbRef, "image");
         }
     }
 
@@ -298,19 +299,17 @@ const deleteVideo = asyncHandler(async (req, res) => {
     }
 
     const isPrivileged = ["admin", "moderator"].includes(req.user.role);
-    if (video.owner.toString() !== req.user._id.toString() && !isPrivileged) {
+    if (video.owner?.toString() !== req.user._id.toString() && !isPrivileged) {
         throw new ApiError(403, "You are not authorized to delete this video");
     }
 
     await Promise.all([
-        video.videoPublicId
-            ? deleteFileFromCloudinary(video.videoPublicId, "video")
-            : Promise.resolve(),
-        video.thumbnailPublicId
-            ? deleteFileFromCloudinary(video.thumbnailPublicId, "image")
-            : Promise.resolve(),
+        deleteFileFromCloudinary(video.videoPublicId || video.videoFile, "video"),
+        deleteFileFromCloudinary(video.thumbnailPublicId || video.thumbnail, "image"),
         Likes.deleteMany({ video: video._id }),
         Comments.deleteMany({ video: video._id }),
+        Playlist.updateMany({ videos: video._id }, { $pull: { videos: video._id } }),
+        User.updateMany({ watchHistory: video._id }, { $pull: { watchHistory: video._id } }),
         Video.findByIdAndDelete(videoId),
     ]);
 

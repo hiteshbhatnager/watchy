@@ -21,6 +21,7 @@ export interface User {
   email: string;
   fullname: string;
   role?: "user" | "moderator" | "admin";
+  isBlocked?: boolean;
   avatar: string;
   coverImage?: string;
   watchHistory?: string[];
@@ -96,4 +97,23 @@ export interface ChannelStats {
   totalViews: number;
   totalSubscribers: number;
   totalLikes: number;
+}
+
+export interface AdminOverview {
+  counts: {
+    totalUsers: number;
+    totalVideos: number;
+    totalComments: number;
+    totalTweets: number;
+    totalPlaylists: number;
+    blockedUsers: number;
+  };
+}
+
+export interface AdminComment {
+  _id: string;
+  content: string;
+  owner?: VideoOwner;
+  video?: { _id: string; title: string };
+  createdAt: string;
 }

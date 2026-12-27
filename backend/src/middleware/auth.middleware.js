@@ -23,6 +23,10 @@ export const verifyJwt = asyncHandler(async (req, res, next) => {
             throw new ApiError(401, "Invalid access token");
         }
 
+        if (user.isBlocked) {
+            throw new ApiError(403, "Your account has been suspended by an administrator");
+        }
+
         req.user = user;
         next();
     } catch (error) {

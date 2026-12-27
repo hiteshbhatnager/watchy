@@ -38,12 +38,12 @@ export function LoginPage() {
   };
 
   return (
-    <section className="mx-auto mt-10 max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 shadow-xl">
-      <div className="mb-4 flex justify-center">
-        <Logo />
+    <section className="mx-auto mt-10 max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-7 shadow-2xl">
+      <div className="mb-5 flex justify-center">
+        <Logo size="lg" />
       </div>
-      <h1 className="text-center text-2xl font-bold">Welcome back</h1>
-      <p className="mt-1 text-center text-sm text-zinc-400">
+      <h1 className="text-center text-2xl font-bold text-white">Welcome back</h1>
+      <p className="mt-1 text-center text-sm text-zinc-300">
         Sign in with your username or email.
       </p>
 
@@ -91,6 +91,12 @@ export function LoginPage() {
         Don&apos;t have an account?{" "}
         <Link to="/register" className="text-rose-400 hover:underline">
           Create one
+        </Link>
+      </p>
+      <p className="mt-2 text-center text-xs text-zinc-500">
+        Administrator?{" "}
+        <Link to="/admin/login" className="text-zinc-300 hover:text-white hover:underline">
+          Sign in to Admin Portal →
         </Link>
       </p>
     </section>

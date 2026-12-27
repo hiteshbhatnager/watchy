@@ -11,6 +11,7 @@ import {
     updateCover,
     getUserChanelProfile,
     getWatchHistory,
+    deleteCurrentAccount,
 } from "../controllers/user.controller.js";
 
 import verifyJwt, { optionalVerifyJwt } from "../middleware/auth.middleware.js";
@@ -38,5 +39,6 @@ router.route("/update-profile").patch(verifyJwt, updateUserDetail);
 router.route("/update-avatar").patch(verifyJwt, upload.single("avatar"), updateAvatar);
 router.route("/update-cover").patch(verifyJwt, upload.single("coverImage"), updateCover);
 router.route("/watch-history").get(verifyJwt, getWatchHistory);
+router.route("/delete-account").delete(verifyJwt, deleteCurrentAccount);
 
 export default router;

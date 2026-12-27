@@ -8,6 +8,7 @@ import {
 } from "../utils/cloudinary.js";
 import { apiResponse } from "../utils/apiResponse.js";
 import { delCachePattern, getCache, setCache } from "../utils/cache.js";
+import { purgeUserAndAccount } from "../utils/userCleanup.js";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
@@ -126,6 +127,10 @@ const loginUser = asyncHandler(async (req, res) => {
 
     if (!user) {
         throw new ApiError(404, "User does not exist");
+    }
+
+    if (user.isBlocked) {
+        throw new ApiError(403, "Your account has been suspended by an administrator");
     }
 
     const isPassValid = await user.isPasswordCorrect(password);
@@ -295,7 +300,7 @@ const updateAvatar = asyncHandler(async (req, res) => {
         throw new ApiError(404, "User not found");
     }
 
-    const oldAvatarPublicId = user.avatarPublicId;
+    const oldAvatarRef = user.avatarPublicId || user.avatar;
     const avatar = await uploadOnCloudinary(avatarLocalPath, { isImage: true });
 
     if (!avatar?.url || !avatar?.public_id) {
@@ -306,8 +311,8 @@ const updateAvatar = asyncHandler(async (req, res) => {
     user.avatarPublicId = avatar.public_id;
     await user.save({ validateBeforeSave: false });
 
-    if (oldAvatarPublicId) {
-        await deleteFileFromCloudinary(oldAvatarPublicId, "image");
+    if (oldAvatarRef) {
+        await deleteFileFromCloudinary(oldAvatarRef, "image");
     }
 
     await delCachePattern("channel:");
@@ -332,7 +337,7 @@ const updateCover = asyncHandler(async (req, res) => {
         throw new ApiError(404, "User not found");
     }
 
-    const oldCoverPublicId = user.coverPublicId;
+    const oldCoverRef = user.coverPublicId || user.coverImage;
     const cover = await uploadOnCloudinary(coverLocalPath, { isImage: true });
 
     if (!cover?.url || !cover?.public_id) {
@@ -343,8 +348,8 @@ const updateCover = asyncHandler(async (req, res) => {
     user.coverPublicId = cover.public_id;
     await user.save({ validateBeforeSave: false });
 
-    if (oldCoverPublicId) {
-        await deleteFileFromCloudinary(oldCoverPublicId, "image");
+    if (oldCoverRef) {
+        await deleteFileFromCloudinary(oldCoverRef, "image");
     }
 
     await delCachePattern("channel:");
@@ -484,6 +489,38 @@ const getWatchHistory = asyncHandler(async (req, res) => {
         );
 });
 
+const deleteCurrentAccount = asyncHandler(async (req, res) => {
+    const { password } = req.body;
+
+    if (!password) {
+        throw new ApiError(400, "Current password is required to delete your account");
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+        throw new ApiError(404, "User not found");
+    }
+
+    const isPassValid = await user.isPasswordCorrect(password);
+    if (!isPassValid) {
+        throw new ApiError(401, "Incorrect password");
+    }
+
+    await purgeUserAndAccount(user._id);
+
+    return res
+        .status(200)
+        .clearCookie("accessToken", clearCookieOptions)
+        .clearCookie("refreshToken", clearCookieOptions)
+        .json(
+            new apiResponse(
+                200,
+                {},
+                "Account and all associated content deleted successfully"
+            )
+        );
+});
+
 export {
     registerUser,
     loginUser,
@@ -496,4 +533,5 @@ export {
     updateCover,
     getUserChanelProfile,
     getWatchHistory,
+    deleteCurrentAccount,
 };
