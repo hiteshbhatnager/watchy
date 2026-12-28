@@ -5,8 +5,9 @@
   "license": "ISC",
   "author": "hitesh bhatnager",
   "type": "module",
-  "main": "server.js",
+  "main": "src/server.js",
   "scripts": {
+    "start": "node -r dotenv/config src/server.js",
     "dev": "nodemon -r dotenv/config --experimental-json-modules src/server.js",
     "test": "node src/server.js",
     "make-admin": "node -r dotenv/config src/scripts/makeAdmin.js"
