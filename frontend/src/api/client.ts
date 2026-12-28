@@ -3,9 +3,6 @@ import type { ApiResponse } from "../types";
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
-console.log("ENV:", import.meta.env.VITE_API_BASE_URL);
-console.log("API BASE URL:", API_BASE_URL);
-
 interface RequestOptions extends RequestInit {
   skipRefresh?: boolean;
 }
