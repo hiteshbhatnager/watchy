@@ -6,10 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      "/api": {
-        target: "https://watchy-0ced.onrender.com",
-        changeOrigin: true,
-      },
+      "/api": "https://watchy-0ced.onrender.com"
     },
   },
 });
